@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 from ds_feature_engineering.aggregations.config import AggregationConfig
+from ds_feature_engineering.constants import NAN_SENTINEL
 from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
 
 logger = logging.getLogger(__name__)
-
-_NAN_SENTINEL = "__MISSING__"
 
 _AGG_FUNC_MAP = {
     "mean": "mean",
@@ -53,7 +55,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
         self.config = config
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkAggregationEngineer:
         """Learn group-level statistics from training data.
 
@@ -90,7 +92,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
         for col in cfg.group_by_columns:
             work_df = work_df.withColumn(
                 col,
-                F.when(F.col(col).isNull(), F.lit(_NAN_SENTINEL)).otherwise(F.col(col)),
+                F.when(F.col(col).isNull(), F.lit(NAN_SENTINEL)).otherwise(F.col(col)),
             )
 
         # Learn aggregation stats per group-by column (stored as Python dicts)
@@ -189,7 +191,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
 
         return self
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply aggregation features to *df*.
 
         Parameters
@@ -222,7 +224,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
             if col in result.columns:
                 result = result.withColumn(
                     col,
-                    F.when(F.col(col).isNull(), F.lit(_NAN_SENTINEL)).otherwise(
+                    F.when(F.col(col).isNull(), F.lit(NAN_SENTINEL)).otherwise(
                         F.col(col)
                     ),
                 )
@@ -362,7 +364,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _validate_group_columns(self, df: Any) -> None:
+    def _validate_group_columns(self, df: SparkDataFrame) -> None:
         """Ensure group-by columns exist in the DataFrame."""
         missing = set(self.config.group_by_columns) - set(df.columns)
         if missing:
@@ -370,7 +372,7 @@ class SparkAggregationEngineer(SparkBaseFeatureEngineer):
                 f"Group-by columns not found in DataFrame: {sorted(missing)}"
             )
 
-    def _resolve_numeric_columns(self, df: Any) -> list[str]:
+    def _resolve_numeric_columns(self, df: SparkDataFrame) -> list[str]:
         """Determine which numeric columns to aggregate."""
         from pyspark.sql import types as T
 

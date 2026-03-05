@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 from pydantic import BaseModel, Field
 
@@ -104,9 +107,9 @@ class SparkAutoFeatureEngineer(SparkBaseFeatureEngineer):
 
     def fit(
         self,
-        df: Any,
+        df: SparkDataFrame,
         y_col: str | None = None,
-        df_test: Any | None = None,
+        df_test: SparkDataFrame | None = None,
         **kwargs: Any,
     ) -> SparkAutoFeatureEngineer:
         """Fit all configured modules sequentially on training data.
@@ -154,58 +157,33 @@ class SparkAutoFeatureEngineer(SparkBaseFeatureEngineer):
 
         current = df
 
-        # 1. Missing
-        self.missing_engineer_: SparkMissingValueEngineer | None = None
-        if cfg.missing is not None:
-            eng = SparkMissingValueEngineer(cfg.missing)
-            eng.fit(current)
-            current = eng.transform(current)
-            if df_test is not None:
-                df_test = eng.transform(df_test)
-            self.missing_engineer_ = eng
+        # Modules 1-5: standard fit/transform pipeline
+        # (config_attr, engineer_class, attr_name, uses_y_col, use_fit_transform)
+        _modules: list[tuple[str, type, str, bool, bool]] = [
+            ("missing", SparkMissingValueEngineer, "missing_engineer_", False, False),
+            ("encoding", SparkCategoricalEncoder, "encoding_engineer_", True, True),
+            ("transformations", SparkNumericalTransformer,
+             "transformations_engineer_", False, False),
+            ("aggregations", SparkAggregationEngineer, "aggregations_engineer_", False, False),
+            ("interactions", SparkInteractionEngineer, "interactions_engineer_", False, False),
+        ]
 
-        # 2. Encoding
-        self.encoding_engineer_: SparkCategoricalEncoder | None = None
-        if cfg.encoding is not None:
-            eng = SparkCategoricalEncoder(cfg.encoding)
-            if self._is_fit_transform_:
-                current = eng.fit_transform(current, y_col=y_col)
-            else:
-                eng.fit(current, y_col=y_col)
-                current = eng.transform(current)
-            if df_test is not None:
-                df_test = eng.transform(df_test)
-            self.encoding_engineer_ = eng
-
-        # 3. Transformations
-        self.transformations_engineer_: SparkNumericalTransformer | None = None
-        if cfg.transformations is not None:
-            eng = SparkNumericalTransformer(cfg.transformations)
-            eng.fit(current)
-            current = eng.transform(current)
-            if df_test is not None:
-                df_test = eng.transform(df_test)
-            self.transformations_engineer_ = eng
-
-        # 4. Aggregations
-        self.aggregations_engineer_: SparkAggregationEngineer | None = None
-        if cfg.aggregations is not None:
-            eng = SparkAggregationEngineer(cfg.aggregations)
-            eng.fit(current)
-            current = eng.transform(current)
-            if df_test is not None:
-                df_test = eng.transform(df_test)
-            self.aggregations_engineer_ = eng
-
-        # 5. Interactions
-        self.interactions_engineer_: SparkInteractionEngineer | None = None
-        if cfg.interactions is not None:
-            eng = SparkInteractionEngineer(cfg.interactions)
-            eng.fit(current)
-            current = eng.transform(current)
-            if df_test is not None:
-                df_test = eng.transform(df_test)
-            self.interactions_engineer_ = eng
+        for config_attr, engineer_cls, attr_name, uses_y, use_ft in _modules:
+            sub_cfg = getattr(cfg, config_attr)
+            setattr(self, attr_name, None)
+            if sub_cfg is not None:
+                eng = engineer_cls(sub_cfg)
+                if use_ft and self._is_fit_transform_:
+                    current = eng.fit_transform(current, y_col=y_col)
+                elif uses_y:
+                    eng.fit(current, y_col=y_col)
+                    current = eng.transform(current)
+                else:
+                    eng.fit(current)
+                    current = eng.transform(current)
+                if df_test is not None:
+                    df_test = eng.transform(df_test)
+                setattr(self, attr_name, eng)
 
         # 6. Selection
         self.selection_engineer_: SparkFeatureSelector | None = None
@@ -228,11 +206,11 @@ class SparkAutoFeatureEngineer(SparkBaseFeatureEngineer):
 
     def fit_transform(
         self,
-        df: Any,
+        df: SparkDataFrame,
         y_col: str | None = None,
-        df_test: Any | None = None,
+        df_test: SparkDataFrame | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> SparkDataFrame:
         """Fit all modules and return the transformed training data.
 
         Parameters
@@ -261,7 +239,7 @@ class SparkAutoFeatureEngineer(SparkBaseFeatureEngineer):
         del self._fit_result_
         return result
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply all fitted modules to new data.
 
         Parameters
@@ -284,22 +262,16 @@ class SparkAutoFeatureEngineer(SparkBaseFeatureEngineer):
         df = self._validate_dataframe(df)
         current = df
 
-        if self.missing_engineer_ is not None:
-            current = self.missing_engineer_.transform(current)
-
-        if self.encoding_engineer_ is not None:
-            current = self.encoding_engineer_.transform(current)
-
-        if self.transformations_engineer_ is not None:
-            current = self.transformations_engineer_.transform(current)
-
-        if self.aggregations_engineer_ is not None:
-            current = self.aggregations_engineer_.transform(current)
-
-        if self.interactions_engineer_ is not None:
-            current = self.interactions_engineer_.transform(current)
-
-        if self.selection_engineer_ is not None:
-            current = self.selection_engineer_.transform(current)
+        for attr_name in (
+            "missing_engineer_",
+            "encoding_engineer_",
+            "transformations_engineer_",
+            "aggregations_engineer_",
+            "interactions_engineer_",
+            "selection_engineer_",
+        ):
+            eng = getattr(self, attr_name, None)
+            if eng is not None:
+                current = eng.transform(current)
 
         return current

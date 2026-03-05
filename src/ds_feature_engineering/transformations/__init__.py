@@ -13,7 +13,9 @@ __all__ = [
 ]
 
 try:
-    from ds_feature_engineering.transformations.spark_engineer import SparkNumericalTransformer
+    from ds_feature_engineering.transformations.spark_engineer import (
+        SparkNumericalTransformer,  # noqa: F401
+    )
 
     __all__.append("SparkNumericalTransformer")
 except ImportError:

@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 from itertools import combinations_with_replacement
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
 from ds_feature_engineering.transformations.config import TransformationConfig
@@ -13,7 +16,8 @@ logger = logging.getLogger(__name__)
 class SparkNumericalTransformer(SparkBaseFeatureEngineer):
     """Generate transformed numerical features on Spark DataFrames.
 
-    Spark equivalent of :class:`~ds_feature_engineering.transformations.engineer.NumericalTransformer`.
+    Spark equivalent of
+    :class:`~ds_feature_engineering.transformations.engineer.NumericalTransformer`.
 
     Supported transformations:
 
@@ -42,7 +46,7 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
         self.config = config or TransformationConfig()
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkNumericalTransformer:
         """Learn transformation parameters from training data.
 
@@ -59,7 +63,9 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
 
         Examples
         --------
-        >>> from ds_feature_engineering.transformations.spark_engineer import SparkNumericalTransformer
+        >>> from ds_feature_engineering.transformations.spark_engineer import (
+        ...     SparkNumericalTransformer,
+        ... )
         >>> eng = SparkNumericalTransformer()
         >>> # eng.fit(spark_df)
         """
@@ -128,7 +134,7 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
 
         return self
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply fitted transformations to *df*.
 
         Parameters
@@ -143,7 +149,9 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
 
         Examples
         --------
-        >>> from ds_feature_engineering.transformations.spark_engineer import SparkNumericalTransformer
+        >>> from ds_feature_engineering.transformations.spark_engineer import (
+        ...     SparkNumericalTransformer,
+        ... )
         >>> eng = SparkNumericalTransformer()
         >>> # out = eng.fit_transform(spark_df)
         """
@@ -211,7 +219,7 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _resolve_columns(self, df: Any) -> list[str]:
+    def _resolve_columns(self, df: SparkDataFrame) -> list[str]:
         """Determine which columns to transform."""
         from pyspark.sql import types as T
 
@@ -235,7 +243,7 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
             c for c in df.columns if isinstance(df.schema[c].dataType, _numeric_types)
         ]
 
-    def _fit_power_transform(self, df: Any) -> dict[str, float]:
+    def _fit_power_transform(self, df: SparkDataFrame) -> dict[str, float]:
         """Fit Yeo-Johnson lambdas by sampling to driver."""
         import numpy as np
         from sklearn.preprocessing import PowerTransformer
@@ -278,7 +286,7 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
 
         return F.when(x >= 0, pos_branch).otherwise(neg_branch)
 
-    def _fit_binning(self, df: Any) -> dict[str, list[float]]:
+    def _fit_binning(self, df: SparkDataFrame) -> dict[str, list[float]]:
         """Compute bin edges via approxQuantile."""
         n_bins = self.config.binning.n_bins if self.config.binning else 10
         strategy = self.config.binning.strategy if self.config.binning else "quantile"

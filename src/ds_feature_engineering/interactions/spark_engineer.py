@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 from itertools import combinations
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 from ds_feature_engineering.interactions.config import InteractionConfig
 from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
@@ -40,7 +43,7 @@ class SparkInteractionEngineer(SparkBaseFeatureEngineer):
         self.config = config or InteractionConfig()
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkInteractionEngineer:
         """Determine column pairs from training data.
 
@@ -75,7 +78,7 @@ class SparkInteractionEngineer(SparkBaseFeatureEngineer):
 
         return self
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply interaction features to *df*.
 
         Parameters
@@ -143,7 +146,7 @@ class SparkInteractionEngineer(SparkBaseFeatureEngineer):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _resolve_columns(self, df: Any) -> list[str]:
+    def _resolve_columns(self, df: SparkDataFrame) -> list[str]:
         """Determine which numeric columns to use."""
         from pyspark.sql import types as T
 

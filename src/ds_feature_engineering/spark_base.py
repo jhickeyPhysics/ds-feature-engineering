@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import warnings
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +29,7 @@ class SparkBaseFeatureEngineer:
     RuntimeError: This SparkBaseFeatureEngineer instance is not fitted yet.
     """
 
-    def _validate_dataframe(self, df: Any) -> Any:
+    def _validate_dataframe(self, df: SparkDataFrame) -> SparkDataFrame:
         """Ensure input is a PySpark DataFrame.
 
         Parameters
@@ -80,7 +83,9 @@ class SparkBaseFeatureEngineer:
                 stacklevel=3,
             )
 
-    def fit_transform(self, df: Any, y_col: str | None = None, **kwargs: Any) -> Any:
+    def fit_transform(
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
+    ) -> SparkDataFrame:
         """Fit and transform in one step.
 
         Parameters
@@ -98,11 +103,11 @@ class SparkBaseFeatureEngineer:
         return self.transform(df)
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkBaseFeatureEngineer:
         """Fit the transformer. Subclasses must override."""
         raise NotImplementedError
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Transform the DataFrame. Subclasses must override."""
         raise NotImplementedError

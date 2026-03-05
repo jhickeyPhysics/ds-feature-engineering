@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 from functools import reduce
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 from ds_feature_engineering.missing.config import MissingConfig
 from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
@@ -50,7 +53,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
         self.config = config or MissingConfig()
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkMissingValueEngineer:
         """Learn missingness statistics from the training data.
 
@@ -132,7 +135,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
 
         return self
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply missing-value feature engineering to *df*.
 
         Parameters
@@ -222,7 +225,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _learn_patterns(self, df: Any) -> dict[tuple[str, ...], str]:
+    def _learn_patterns(self, df: SparkDataFrame) -> dict[tuple[str, ...], str]:
         """Group columns that are always missing together."""
         from pyspark.sql import functions as F
 
@@ -254,7 +257,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
 
         return pattern_map
 
-    def _apply_patterns(self, df: Any) -> Any:
+    def _apply_patterns(self, df: SparkDataFrame) -> SparkDataFrame:
         """Create binary pattern columns from learned groups."""
         from pyspark.sql import functions as F
 
@@ -278,7 +281,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
 
         return df
 
-    def _learn_fill_values(self, df: Any, columns: list[str]) -> dict[str, Any]:
+    def _learn_fill_values(self, df: SparkDataFrame, columns: list[str]) -> dict[str, Any]:
         """Compute per-column fill values from the training set."""
         from pyspark.sql import functions as F
 
@@ -315,7 +318,7 @@ class SparkMissingValueEngineer(SparkBaseFeatureEngineer):
         return fill
 
     @staticmethod
-    def _compute_mode(df: Any, col: str) -> Any:
+    def _compute_mode(df: SparkDataFrame, col: str) -> Any:
         """Compute mode of a column."""
         from pyspark.sql import functions as F
 

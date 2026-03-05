@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 import numpy as np
 
+from ds_feature_engineering.constants import NAN_SENTINEL
 from ds_feature_engineering.encoding.config import EncodingConfig
 from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
 
 logger = logging.getLogger(__name__)
-
-_NAN_SENTINEL = "__MISSING__"
 
 
 class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
@@ -44,7 +46,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         self.config = config or EncodingConfig()
 
     def fit(
-        self, df: Any, y_col: str | None = None, **kwargs: Any
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
     ) -> SparkCategoricalEncoder:
         """Learn encoding mappings from training data.
 
@@ -96,7 +98,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         for col in self.categorical_columns_:
             work_df = work_df.withColumn(
                 col,
-                F.when(F.col(col).isNull(), F.lit(_NAN_SENTINEL)).otherwise(F.col(col)),
+                F.when(F.col(col).isNull(), F.lit(NAN_SENTINEL)).otherwise(F.col(col)),
             )
 
         # Target encoding mappings
@@ -148,7 +150,9 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
 
         return self
 
-    def fit_transform(self, df: Any, y_col: str | None = None, **kwargs: Any) -> Any:
+    def fit_transform(
+        self, df: SparkDataFrame, y_col: str | None = None, **kwargs: Any
+    ) -> SparkDataFrame:
         """Fit and transform, using cross-fold encoding for training data.
 
         Parameters
@@ -178,7 +182,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         for col in self.categorical_columns_:
             work_df = work_df.withColumn(
                 col,
-                F.when(F.col(col).isNull(), F.lit(_NAN_SENTINEL)).otherwise(F.col(col)),
+                F.when(F.col(col).isNull(), F.lit(NAN_SENTINEL)).otherwise(F.col(col)),
             )
 
         # Add monotonic id for row tracking
@@ -196,7 +200,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         self._train_loo_encoded_ = None
         return result
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Apply learned encodings to *df*.
 
         Parameters
@@ -227,7 +231,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         for col in cols:
             result = result.withColumn(
                 col,
-                F.when(F.col(col).isNull(), F.lit(_NAN_SENTINEL)).otherwise(F.col(col)),
+                F.when(F.col(col).isNull(), F.lit(NAN_SENTINEL)).otherwise(F.col(col)),
             )
 
         # Add row id for cross-fold lookup during fit_transform
@@ -329,7 +333,9 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _apply_map(df: Any, col: str, mapping: dict, out_col: str, default: Any) -> Any:
+    def _apply_map(
+        df: SparkDataFrame, col: str, mapping: dict, out_col: str, default: Any
+    ) -> SparkDataFrame:
         """Apply a dict mapping to a column via create_map."""
         from pyspark.sql import functions as F
 
@@ -351,7 +357,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
             F.coalesce(map_expr[F.col(col).cast("string")], F.lit(float(default))),
         )
 
-    def _resolve_columns(self, df: Any, y_col: str | None) -> list[str]:
+    def _resolve_columns(self, df: SparkDataFrame, y_col: str | None) -> list[str]:
         """Determine which columns to encode."""
         from pyspark.sql import types as T
 
@@ -376,7 +382,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
             and c not in exclude
         ]
 
-    def _fit_target_encoding(self, df: Any, y_col: str) -> dict[str, dict[Any, float]]:
+    def _fit_target_encoding(self, df: SparkDataFrame, y_col: str) -> dict[str, dict[Any, float]]:
         """Compute smoothed target encoding mappings."""
         from pyspark.sql import functions as F
 
@@ -404,7 +410,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         return maps
 
     def _cross_fold_target_encode(
-        self, df: Any, y_col: str
+        self, df: SparkDataFrame, y_col: str
     ) -> dict[str, dict[int, float]]:
         """Compute cross-fold target encodings."""
         from pyspark.sql import Window
@@ -455,7 +461,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
 
         return result
 
-    def _fit_frequency_encoding(self, df: Any) -> dict[str, dict[Any, float]]:
+    def _fit_frequency_encoding(self, df: SparkDataFrame) -> dict[str, dict[Any, float]]:
         """Compute frequency (proportion) mappings."""
         n = df.count()
         maps: dict[str, dict[Any, float]] = {}
@@ -464,7 +470,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
             maps[col] = {row[col]: row["count"] / n for row in rows}
         return maps
 
-    def _fit_ordinal_encoding(self, df: Any, y_col: str) -> dict[str, dict[Any, int]]:
+    def _fit_ordinal_encoding(self, df: SparkDataFrame, y_col: str) -> dict[str, dict[Any, int]]:
         """Compute ordinal mappings ordered by target mean."""
         from pyspark.sql import functions as F
 
@@ -480,7 +486,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         return maps
 
     def _fit_loo_encoding(
-        self, df: Any, y_col: str
+        self, df: SparkDataFrame, y_col: str
     ) -> dict[str, dict[Any, tuple[float, int]]]:
         """Compute LOO statistics: (sum_target, count) per category."""
         from pyspark.sql import functions as F
@@ -498,7 +504,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
         return maps
 
     def _cross_fold_loo_encode(
-        self, df: Any, y_col: str
+        self, df: SparkDataFrame, y_col: str
     ) -> dict[str, dict[int, float]]:
         """Compute cross-fold LOO encodings for training data."""
         from pyspark.sql import Window
@@ -547,7 +553,7 @@ class SparkCategoricalEncoder(SparkBaseFeatureEngineer):
 
         return result
 
-    def _fit_woe_encoding(self, df: Any, y_col: str) -> dict[str, dict[Any, float]]:
+    def _fit_woe_encoding(self, df: SparkDataFrame, y_col: str) -> dict[str, dict[Any, float]]:
         """Compute Weight of Evidence mappings for binary classification."""
         from pyspark.sql import functions as F
 

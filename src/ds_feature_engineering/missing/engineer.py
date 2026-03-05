@@ -221,15 +221,21 @@ class MissingValueEngineer(BaseFeatureEngineer):
                         fill[col] = X[col].median()
                     else:
                         # Fall back to mode for non-numeric columns
+                        mode_vals = X[col].mode()
                         fill[col] = (
-                            X[col].mode().iloc[0] if not X[col].mode().empty else self.config.fill_value
+                            mode_vals.iloc[0]
+                            if not mode_vals.empty
+                            else self.config.fill_value
                         )
                 elif strategy == "mean":
                     if pd.api.types.is_numeric_dtype(X[col]):
                         fill[col] = X[col].mean()
                     else:
+                        mode_vals = X[col].mode()
                         fill[col] = (
-                            X[col].mode().iloc[0] if not X[col].mode().empty else self.config.fill_value
+                            mode_vals.iloc[0]
+                            if not mode_vals.empty
+                            else self.config.fill_value
                         )
                 elif strategy == "mode":
                     mode_vals = X[col].mode()

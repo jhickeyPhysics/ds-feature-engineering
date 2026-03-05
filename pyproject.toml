@@ -1,6 +1,6 @@
 [project]
 name = "ds-feature-engineering"
-description = "Add your description here"
+description = "Automatic feature engineering for tabular data, inspired by Kaggle-winning techniques"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -19,6 +19,7 @@ dev = [
     "pyspark>=3.5.0",
 ]
 lint = [
+    "mypy>=1.8",
     "ruff>=0.15.4",
 ]
 
@@ -28,3 +29,16 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
 version = {file="src/.version"}
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

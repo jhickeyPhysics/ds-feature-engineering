@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame as SparkDataFrame
 
 import numpy as np
 from sklearn.base import clone
@@ -55,9 +58,9 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
 
     def fit(
         self,
-        df: Any,
+        df: SparkDataFrame,
         y_col: str | None = None,
-        df_test: Any | None = None,
+        df_test: SparkDataFrame | None = None,
         **kwargs: Any,
     ) -> SparkFeatureSelector:
         """Identify features to keep based on training data.
@@ -167,7 +170,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
 
         return self
 
-    def transform(self, df: Any) -> Any:
+    def transform(self, df: SparkDataFrame) -> SparkDataFrame:
         """Keep only selected features.
 
         Parameters
@@ -196,7 +199,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _sample_to_pandas(self, df: Any, columns: list[str]) -> Any:
+    def _sample_to_pandas(self, df: SparkDataFrame, columns: list[str]) -> Any:
         """Collect a sample to pandas."""
         n = df.count()
         if n <= self.max_sample_size:
@@ -212,7 +215,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         )
         return sample_df
 
-    def _find_correlated_features(self, df: Any, numeric_cols: list[str]) -> set[str]:
+    def _find_correlated_features(self, df: SparkDataFrame, numeric_cols: list[str]) -> set[str]:
         """Find one of each pair exceeding correlation threshold."""
         threshold = self.config.correlation_threshold
         if threshold is None:
@@ -238,7 +241,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         return to_drop
 
     def _find_low_importance_features(
-        self, df: Any, y_col: str, numeric_cols: list[str]
+        self, df: SparkDataFrame, y_col: str, numeric_cols: list[str]
     ) -> set[str]:
         """Find features below importance threshold."""
         sample_pdf = self._sample_to_pandas(df, numeric_cols + [y_col])
@@ -254,7 +257,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         }
 
     def _find_null_importance_features(
-        self, df: Any, y_col: str, numeric_cols: list[str]
+        self, df: SparkDataFrame, y_col: str, numeric_cols: list[str]
     ) -> set[str]:
         """Find noise features via target permutation."""
         sample_pdf = self._sample_to_pandas(df, numeric_cols + [y_col])
@@ -296,7 +299,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         return to_drop
 
     def _find_low_mi_features(
-        self, df: Any, y_col: str, numeric_cols: list[str]
+        self, df: SparkDataFrame, y_col: str, numeric_cols: list[str]
     ) -> set[str]:
         """Find features with low mutual information score."""
         sample_pdf = self._sample_to_pandas(df, numeric_cols + [y_col])
@@ -323,7 +326,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         }
 
     def _find_drifted_features(
-        self, df_train: Any, df_test: Any, numeric_cols: list[str]
+        self, df_train: SparkDataFrame, df_test: SparkDataFrame, numeric_cols: list[str]
     ) -> set[str]:
         """Find features that have drifted between train and test."""
         common_cols = [c for c in numeric_cols if c in df_test.columns]
@@ -357,7 +360,7 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
         }
 
     def _find_leaky_features(
-        self, df: Any, y_col: str, numeric_cols: list[str]
+        self, df: SparkDataFrame, y_col: str, numeric_cols: list[str]
     ) -> set[str]:
         """Find features with suspiciously high target correlation."""
         threshold = self.config.leakage_threshold

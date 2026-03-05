@@ -2,8 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from sklearn.base import clone
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestRegressor
 
 from ds_feature_engineering.selection.config import SelectionConfig
 from ds_feature_engineering.selection.engineer import FeatureSelector

@@ -6,12 +6,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.aggregations.config import AggregationConfig
+from ds_feature_engineering.base import BaseFeatureEngineer
+from ds_feature_engineering.constants import NAN_SENTINEL
 
 logger = logging.getLogger(__name__)
-
-_NAN_SENTINEL = "__MISSING__"
 
 
 class AggregationEngineer(BaseFeatureEngineer):
@@ -89,9 +88,9 @@ class AggregationEngineer(BaseFeatureEngineer):
                 logger.info(
                     "Filling NaN in group-by column '%s' with sentinel '%s'",
                     col,
-                    _NAN_SENTINEL,
+                    NAN_SENTINEL,
                 )
-                X[col] = X[col].fillna(_NAN_SENTINEL)
+                X[col] = X[col].fillna(NAN_SENTINEL)
 
         # Learn aggregation stats per group-by column
         self.agg_stats_: dict[str, pd.DataFrame] = {}
@@ -177,7 +176,7 @@ class AggregationEngineer(BaseFeatureEngineer):
         # Fill NaN in group-by columns with the same sentinel used in fit
         for col in cfg.group_by_columns:
             if col in result.columns and result[col].isna().any():
-                result[col] = result[col].fillna(_NAN_SENTINEL)
+                result[col] = result[col].fillna(NAN_SENTINEL)
 
         # 1. Basic aggregations
         for grp_col, stats_df in self.agg_stats_.items():

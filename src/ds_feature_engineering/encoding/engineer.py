@@ -8,11 +8,10 @@ import pandas as pd
 from sklearn.model_selection import KFold
 
 from ds_feature_engineering.base import BaseFeatureEngineer
+from ds_feature_engineering.constants import NAN_SENTINEL
 from ds_feature_engineering.encoding.config import EncodingConfig
 
 logger = logging.getLogger(__name__)
-
-_NAN_SENTINEL = "__MISSING__"
 
 
 class CategoricalEncoder(BaseFeatureEngineer):
@@ -104,9 +103,9 @@ class CategoricalEncoder(BaseFeatureEngineer):
                 logger.info(
                     "Filling NaN in categorical column '%s' with sentinel '%s'",
                     col,
-                    _NAN_SENTINEL,
+                    NAN_SENTINEL,
                 )
-                X[col] = X[col].fillna(_NAN_SENTINEL)
+                X[col] = X[col].fillna(NAN_SENTINEL)
 
         # Target encoding mappings (used at transform time for test data)
         self.target_maps_: dict[str, dict[Any, float]] = {}
@@ -221,7 +220,7 @@ class CategoricalEncoder(BaseFeatureEngineer):
         # Fill NaN in categorical columns with the same sentinel used in fit
         for col in cols:
             if result[col].isna().any():
-                result[col] = result[col].fillna(_NAN_SENTINEL)
+                result[col] = result[col].fillna(NAN_SENTINEL)
 
         # Check for column collisions
         new_cols: list[str] = []

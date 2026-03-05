@@ -2,8 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from sklearn.base import clone
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import Ridge
 
 from ds_feature_engineering.aggregations.config import AggregationConfig
 from ds_feature_engineering.auto import AutoConfig, AutoFeatureEngineer

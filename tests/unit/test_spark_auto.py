@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ds_feature_engineering.missing.config import MissingConfig
 from ds_feature_engineering.interactions.config import InteractionConfig
+from ds_feature_engineering.missing.config import MissingConfig
 from ds_feature_engineering.selection.config import SelectionConfig
 from ds_feature_engineering.spark_auto import SparkAutoConfig, SparkAutoFeatureEngineer
 

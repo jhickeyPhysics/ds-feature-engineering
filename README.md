@@ -2,13 +2,23 @@
 
 A Python package collating the best preprocessing and feature engineering techniques from Kaggle to improve model development. It provides an interface to automatically engineer and select features for modelling, supporting binary classification and regression tasks.
 
+Supports both **pandas** and **PySpark** DataFrames.
+
 ## Installation
 
 ```bash
 uv add ds-feature-engineering
 ```
 
+With PySpark support:
+
+```bash
+uv add "ds-feature-engineering[spark]"
+```
+
 ## Quick Start
+
+### Pandas
 
 ```python
 import pandas as pd
@@ -28,11 +38,30 @@ X_train_eng = engineer.fit_transform(X_train, y_train)
 X_test_eng = engineer.transform(X_test)
 ```
 
-All transformers follow the scikit-learn `BaseEstimator` / `TransformerMixin` interface, so they work with `Pipeline`, `clone`, and other sklearn utilities.
+All pandas transformers follow the scikit-learn `BaseEstimator` / `TransformerMixin` interface, so they work with `Pipeline`, `clone`, and other sklearn utilities.
+
+### PySpark
+
+```python
+from ds_feature_engineering.spark_auto import SparkAutoConfig, SparkAutoFeatureEngineer
+from ds_feature_engineering.missing.config import MissingConfig
+from ds_feature_engineering.encoding.config import EncodingConfig
+
+config = SparkAutoConfig(
+    missing=MissingConfig(imputation_strategy="median"),
+    encoding=EncodingConfig(target_encode=True, frequency_encode=True),
+)
+
+engineer = SparkAutoFeatureEngineer(config)
+df_train_eng = engineer.fit_transform(df_train, y_col="target")
+df_test_eng = engineer.transform(df_test)
+```
+
+Spark engineers share the same config classes as their pandas counterparts. The target column is passed by name (`y_col`) rather than as a separate array.
 
 ## Modules
 
-The pipeline applies modules in the following order. Each module can be used independently or orchestrated via `AutoFeatureEngineer`.
+The pipeline applies modules in the following order. Each module can be used independently or orchestrated via `AutoFeatureEngineer` (pandas) or `SparkAutoFeatureEngineer` (PySpark).
 
 ### 1. Missing Value Engineering (`missing/`)
 
@@ -99,7 +128,7 @@ Column pairs are generated via `itertools.combinations` with a configurable `max
 
 ### 6. Out-of-Fold Predictions (`oof/`)
 
-Generates meta-features from base estimators using cross-validation, plus optional pseudo labelling for semi-supervised learning.
+Generates meta-features from base estimators using cross-validation, plus optional pseudo labelling for semi-supervised learning. **Pandas only** — sklearn k-fold does not translate to distributed Spark.
 
 | Technique | Description |
 |-----------|-------------|
@@ -119,22 +148,45 @@ Identifies and removes redundant, noisy, drifted, or leaky features. All methods
 | **Adversarial validation** | Trains a `RandomForestClassifier` to distinguish train from test data. Features with high importance in this classifier have drifted between splits and are removed. Requires passing `X_test` to `fit()`. |
 | **Target leakage detection** | Flags features with suspiciously high Pearson correlation to the target (default threshold 0.99). These features likely contain information that would not be available at prediction time. |
 
+## PySpark Support
+
+Every module except OOF has a Spark equivalent (`spark_engineer.py` alongside `engineer.py`). Key differences from the pandas API:
+
+- Target is passed as a column name (`y_col="target"`) rather than a separate array
+- Spark engineers inherit from `SparkBaseFeatureEngineer` (no sklearn dependency)
+- Selection ML methods sample data to the driver for sklearn model fitting (configurable `max_sample_size`)
+- `pyspark` is an optional dependency — install via `pip install ds-feature-engineering[spark]`
+
+| Pandas | PySpark |
+|--------|---------|
+| `AutoFeatureEngineer` | `SparkAutoFeatureEngineer` |
+| `MissingValueEngineer` | `SparkMissingValueEngineer` |
+| `CategoricalEncoder` | `SparkCategoricalEncoder` |
+| `NumericalTransformer` | `SparkNumericalTransformer` |
+| `AggregationEngineer` | `SparkAggregationEngineer` |
+| `InteractionEngineer` | `SparkInteractionEngineer` |
+| `FeatureSelector` | `SparkFeatureSelector` |
+| `OOFEngineer` | *not supported* |
+
 ## Architecture
 
 ```
 src/ds_feature_engineering/
-  auto.py              # AutoFeatureEngineer orchestrator
+  auto.py              # AutoFeatureEngineer orchestrator (pandas)
+  spark_auto.py        # SparkAutoFeatureEngineer orchestrator (PySpark)
   base.py              # BaseFeatureEngineer (sklearn compatible)
+  spark_base.py        # SparkBaseFeatureEngineer (PySpark base)
+  constants.py         # Shared constants
   types.py             # TaskType enum
   missing/             # Missing value engineering
   encoding/            # Categorical encoding
   transformations/     # Numerical transformations
   aggregations/        # Group-by aggregations
   interactions/        # Pairwise interactions
-  oof/                 # Out-of-fold predictions & pseudo labelling
+  oof/                 # Out-of-fold predictions & pseudo labelling (pandas only)
   selection/           # Feature selection
 examples/              # Example scripts with synthetic data
-tests/                 # Unit and regression tests (273 tests)
+tests/                 # Unit and regression tests (394 tests)
 ```
 
 ## Development
@@ -142,6 +194,7 @@ tests/                 # Unit and regression tests (273 tests)
 ```bash
 uv sync                          # Install dependencies
 uv run pytest                    # Run all tests
+uv run pytest -m "not spark"     # Run pandas tests only
 uv run pytest tests/unit/ -v     # Run unit tests verbosely
 uv run ruff check .              # Lint
 uv run ruff format .             # Format

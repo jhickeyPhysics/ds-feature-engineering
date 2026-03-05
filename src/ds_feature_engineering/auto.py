@@ -158,55 +158,25 @@ class AutoFeatureEngineer(BaseFeatureEngineer):
         current_X = X.copy()
         current_X_test = X_test.copy() if X_test is not None else None
 
-        # 1. Missing
-        self.missing_engineer_: MissingValueEngineer | None = None
-        if cfg.missing is not None:
-            eng = MissingValueEngineer(cfg.missing)
-            eng.fit(current_X)
-            current_X = eng.transform(current_X)
-            if current_X_test is not None:
-                current_X_test = eng.transform(current_X_test)
-            self.missing_engineer_ = eng
+        # Modules 1-5: standard fit/transform pipeline
+        _modules: list[tuple[str, type[BaseFeatureEngineer], str, bool]] = [
+            ("missing", MissingValueEngineer, "missing_engineer_", False),
+            ("encoding", CategoricalEncoder, "encoding_engineer_", True),
+            ("transformations", NumericalTransformer, "transformations_engineer_", False),
+            ("aggregations", AggregationEngineer, "aggregations_engineer_", False),
+            ("interactions", InteractionEngineer, "interactions_engineer_", False),
+        ]
 
-        # 2. Encoding
-        self.encoding_engineer_: CategoricalEncoder | None = None
-        if cfg.encoding is not None:
-            eng = CategoricalEncoder(cfg.encoding)
-            eng.fit(current_X, y)
-            current_X = eng.transform(current_X)
-            if current_X_test is not None:
-                current_X_test = eng.transform(current_X_test)
-            self.encoding_engineer_ = eng
-
-        # 3. Transformations
-        self.transformations_engineer_: NumericalTransformer | None = None
-        if cfg.transformations is not None:
-            eng = NumericalTransformer(cfg.transformations)
-            eng.fit(current_X)
-            current_X = eng.transform(current_X)
-            if current_X_test is not None:
-                current_X_test = eng.transform(current_X_test)
-            self.transformations_engineer_ = eng
-
-        # 4. Aggregations
-        self.aggregations_engineer_: AggregationEngineer | None = None
-        if cfg.aggregations is not None:
-            eng = AggregationEngineer(cfg.aggregations)
-            eng.fit(current_X)
-            current_X = eng.transform(current_X)
-            if current_X_test is not None:
-                current_X_test = eng.transform(current_X_test)
-            self.aggregations_engineer_ = eng
-
-        # 5. Interactions
-        self.interactions_engineer_: InteractionEngineer | None = None
-        if cfg.interactions is not None:
-            eng = InteractionEngineer(cfg.interactions)
-            eng.fit(current_X)
-            current_X = eng.transform(current_X)
-            if current_X_test is not None:
-                current_X_test = eng.transform(current_X_test)
-            self.interactions_engineer_ = eng
+        for config_attr, engineer_cls, attr_name, needs_y in _modules:
+            sub_cfg = getattr(cfg, config_attr)
+            setattr(self, attr_name, None)
+            if sub_cfg is not None:
+                eng = engineer_cls(sub_cfg)
+                eng.fit(current_X, y) if needs_y else eng.fit(current_X)
+                current_X = eng.transform(current_X)
+                if current_X_test is not None:
+                    current_X_test = eng.transform(current_X_test)
+                setattr(self, attr_name, eng)
 
         # 6. OOF — needs y and uses fit_transform for train data
         self.oof_engineer_: OOFEngineer | None = None
@@ -309,20 +279,17 @@ class AutoFeatureEngineer(BaseFeatureEngineer):
         X = self._validate_dataframe(X)
         current = X.copy()
 
-        if self.missing_engineer_ is not None:
-            current = self.missing_engineer_.transform(current)
-
-        if self.encoding_engineer_ is not None:
-            current = self.encoding_engineer_.transform(current)
-
-        if self.transformations_engineer_ is not None:
-            current = self.transformations_engineer_.transform(current)
-
-        if self.aggregations_engineer_ is not None:
-            current = self.aggregations_engineer_.transform(current)
-
-        if self.interactions_engineer_ is not None:
-            current = self.interactions_engineer_.transform(current)
+        # Modules 1-5
+        for attr_name in (
+            "missing_engineer_",
+            "encoding_engineer_",
+            "transformations_engineer_",
+            "aggregations_engineer_",
+            "interactions_engineer_",
+        ):
+            eng = getattr(self, attr_name, None)
+            if eng is not None:
+                current = eng.transform(current)
 
         # OOF: during fit_transform use stored train result, otherwise average
         if self.oof_engineer_ is not None:

@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 AggFunction = Literal["mean", "std", "min", "max", "median", "sum", "count"]
 
 
