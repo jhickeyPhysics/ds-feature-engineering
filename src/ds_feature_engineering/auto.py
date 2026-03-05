@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -21,6 +22,8 @@ from ds_feature_engineering.selection.config import SelectionConfig
 from ds_feature_engineering.selection.engineer import FeatureSelector
 from ds_feature_engineering.transformations.config import TransformationConfig
 from ds_feature_engineering.transformations.engineer import NumericalTransformer
+
+logger = logging.getLogger(__name__)
 
 
 class AutoConfig(BaseModel):
@@ -226,6 +229,15 @@ class AutoFeatureEngineer(BaseFeatureEngineer):
 
         self._is_fit_transform_ = False
         self.feature_names_out_: list[str] = current_X.columns.tolist()
+        # Store final transformed training data for fit_transform to reuse
+        self._fit_result_: pd.DataFrame = current_X
+
+        logger.info(
+            "AutoFeatureEngineer fitted: %d input cols -> %d output cols",
+            len(X.columns),
+            len(self.feature_names_out_),
+        )
+
         return self
 
     def fit_transform(
@@ -264,8 +276,10 @@ class AutoFeatureEngineer(BaseFeatureEngineer):
         """
         self._is_fit_transform_ = True
         self.fit(X, y, X_test=X_test)
-        result = self.transform(X)
         self._is_fit_transform_ = False
+        result = self._fit_result_
+        # Free reference to avoid holding large DataFrame in memory
+        del self._fit_result_
         return result
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -291,6 +305,7 @@ class AutoFeatureEngineer(BaseFeatureEngineer):
         >>> list(out.columns)
         ['a']
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         current = X.copy()
 

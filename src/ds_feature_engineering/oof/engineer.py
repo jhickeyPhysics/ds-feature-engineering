@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -10,6 +11,8 @@ from sklearn.model_selection import KFold
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.oof.config import OOFConfig
 from ds_feature_engineering.types import TaskType
+
+logger = logging.getLogger(__name__)
 
 
 class OOFEngineer(BaseFeatureEngineer):
@@ -98,6 +101,14 @@ class OOFEngineer(BaseFeatureEngineer):
             self._oof_predictions_[name] = oof_preds
 
         self._is_fit_transform_ = False
+
+        logger.info(
+            "OOFEngineer fitted: %d estimators, %d folds, task=%s",
+            len(self.config.estimators),
+            self.config.n_folds,
+            self.config.task_type.value,
+        )
+
         return self
 
     def fit_transform(
@@ -168,6 +179,7 @@ class OOFEngineer(BaseFeatureEngineer):
         >>> "oof_ridge" in out.columns
         True
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
 

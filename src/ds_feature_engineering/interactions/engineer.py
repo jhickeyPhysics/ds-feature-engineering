@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from itertools import combinations
 from typing import Any
 
@@ -8,6 +9,8 @@ import pandas as pd
 
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.interactions.config import InteractionConfig
+
+logger = logging.getLogger(__name__)
 
 
 class InteractionEngineer(BaseFeatureEngineer):
@@ -67,6 +70,14 @@ class InteractionEngineer(BaseFeatureEngineer):
         self.feature_names_in_: list[str] = X.columns.tolist()
         self.numeric_columns_: list[str] = self._resolve_columns(X)
         self.column_pairs_: list[tuple[str, str]] = self._resolve_pairs()
+
+        logger.info(
+            "InteractionEngineer fitted: %d numeric columns, %d pairs, ops=%s",
+            len(self.numeric_columns_),
+            len(self.column_pairs_),
+            self.config.operations,
+        )
+
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -91,9 +102,19 @@ class InteractionEngineer(BaseFeatureEngineer):
         >>> "a_multiply_b" in out.columns
         True
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
         cfg = self.config
+
+        # Check for column collisions
+        new_cols: list[str] = []
+        for col_a, col_b in self.column_pairs_:
+            for op in cfg.operations:
+                new_cols.append(f"{col_a}_{op}_{col_b}")
+            if cfg.add_ratio_to_sum:
+                new_cols.append(f"{col_a}_ratio_sum_{col_b}")
+        self._warn_column_collisions(result.columns, new_cols)
 
         for col_a, col_b in self.column_pairs_:
             if col_a not in result.columns or col_b not in result.columns:

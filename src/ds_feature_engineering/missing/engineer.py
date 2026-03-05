@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -7,6 +8,8 @@ import pandas as pd
 
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.missing.config import MissingConfig
+
+logger = logging.getLogger(__name__)
 
 
 class MissingValueEngineer(BaseFeatureEngineer):
@@ -94,6 +97,12 @@ class MissingValueEngineer(BaseFeatureEngineer):
         # Store fitted column order for transform-time validation
         self.feature_names_in_: list[str] = X.columns.tolist()
 
+        logger.info(
+            "MissingValueEngineer fitted: %d indicator columns, imputation=%s",
+            len(self.indicator_columns_),
+            self.config.imputation_strategy,
+        )
+
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -119,8 +128,19 @@ class MissingValueEngineer(BaseFeatureEngineer):
         >>> list(out.columns)
         ['a', 'b', 'a_missing', 'b_missing', 'missing_count']
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
+
+        # Check for column collisions
+        new_cols: list[str] = []
+        if self.config.add_indicators:
+            new_cols.extend(
+                f"{col}_missing" for col in self.indicator_columns_ if col in result.columns
+            )
+        if self.config.add_row_missing_count:
+            new_cols.append("missing_count")
+        self._warn_column_collisions(result.columns, new_cols)
 
         # 1. Missing indicators
         if self.config.add_indicators:
