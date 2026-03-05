@@ -1,0 +1,26 @@
+[project]
+name = "ds-feature-engineering"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=3.0.1",
+    "pydantic>=2.12.5",
+    "scikit-learn>=1.8.0",
+]
+dynamic = ["version"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
+lint = [
+    "ruff>=0.15.4",
+]
+
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {file="src/.version"}
