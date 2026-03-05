@@ -11,3 +11,10 @@ __all__ = [
     "PolynomialConfig",
     "TransformationConfig",
 ]
+
+try:
+    from ds_feature_engineering.transformations.spark_engineer import SparkNumericalTransformer
+
+    __all__.append("SparkNumericalTransformer")
+except ImportError:
+    pass
