@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -7,6 +8,10 @@ import pandas as pd
 
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.aggregations.config import AggregationConfig
+
+logger = logging.getLogger(__name__)
+
+_NAN_SENTINEL = "__MISSING__"
 
 
 class AggregationEngineer(BaseFeatureEngineer):
@@ -76,6 +81,18 @@ class AggregationEngineer(BaseFeatureEngineer):
         self.numeric_columns_: list[str] = self._resolve_numeric_columns(X)
         self.feature_names_in_: list[str] = X.columns.tolist()
 
+        # Fill NaN in group-by columns with a sentinel so groupby
+        # operations include missing-group rows instead of dropping them.
+        X = X.copy()
+        for col in cfg.group_by_columns:
+            if X[col].isna().any():
+                logger.info(
+                    "Filling NaN in group-by column '%s' with sentinel '%s'",
+                    col,
+                    _NAN_SENTINEL,
+                )
+                X[col] = X[col].fillna(_NAN_SENTINEL)
+
         # Learn aggregation stats per group-by column
         self.agg_stats_: dict[str, pd.DataFrame] = {}
         for grp_col in cfg.group_by_columns:
@@ -121,6 +138,12 @@ class AggregationEngineer(BaseFeatureEngineer):
                         X.groupby(grp_col)[self.nunique_columns_].nunique()
                     )
 
+        logger.info(
+            "AggregationEngineer fitted: group_by=%s, %d numeric columns",
+            cfg.group_by_columns,
+            len(self.numeric_columns_),
+        )
+
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -146,9 +169,15 @@ class AggregationEngineer(BaseFeatureEngineer):
         >>> "val_by_cat_mean" in out.columns
         True
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
         cfg = self.config
+
+        # Fill NaN in group-by columns with the same sentinel used in fit
+        for col in cfg.group_by_columns:
+            if col in result.columns and result[col].isna().any():
+                result[col] = result[col].fillna(_NAN_SENTINEL)
 
         # 1. Basic aggregations
         for grp_col, stats_df in self.agg_stats_.items():

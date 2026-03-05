@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -8,6 +9,10 @@ from sklearn.model_selection import KFold
 
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.encoding.config import EncodingConfig
+
+logger = logging.getLogger(__name__)
+
+_NAN_SENTINEL = "__MISSING__"
 
 
 class CategoricalEncoder(BaseFeatureEngineer):
@@ -91,6 +96,18 @@ class CategoricalEncoder(BaseFeatureEngineer):
         self.feature_names_in_: list[str] = X.columns.tolist()
         self.global_mean_: float = float(y.mean()) if y is not None else 0.0
 
+        # Fill NaN in categorical columns with a sentinel so groupby
+        # operations include missing-category rows instead of dropping them.
+        X = X.copy()
+        for col in self.categorical_columns_:
+            if X[col].isna().any():
+                logger.info(
+                    "Filling NaN in categorical column '%s' with sentinel '%s'",
+                    col,
+                    _NAN_SENTINEL,
+                )
+                X[col] = X[col].fillna(_NAN_SENTINEL)
+
         # Target encoding mappings (used at transform time for test data)
         self.target_maps_: dict[str, dict[Any, float]] = {}
         if cfg.target_encode and y is not None:
@@ -113,8 +130,10 @@ class CategoricalEncoder(BaseFeatureEngineer):
 
         # LOO statistics
         self.loo_maps_: dict[str, dict[Any, tuple[float, int]]] = {}
+        self._train_loo_encoded_: pd.DataFrame | None = None
         if cfg.loo_encode and y is not None:
             self.loo_maps_ = self._fit_loo_encoding(X, y)
+            self._train_loo_encoded_ = self._cross_fold_loo_encode(X, y)
 
         # WoE maps
         self.woe_maps_: dict[str, dict[Any, float]] = {}
@@ -122,6 +141,16 @@ class CategoricalEncoder(BaseFeatureEngineer):
             self.woe_maps_ = self._fit_woe_encoding(X, y)
 
         self._is_fit_transform_ = False
+
+        logger.info(
+            "CategoricalEncoder fitted: %d categorical columns, encodings=%s",
+            len(self.categorical_columns_),
+            [e for e, on in [
+                ("target", cfg.target_encode), ("frequency", cfg.frequency_encode),
+                ("ordinal", cfg.ordinal_encode), ("loo", cfg.loo_encode),
+                ("woe", cfg.woe_encode),
+            ] if on],
+        )
 
         return self
 
@@ -157,6 +186,7 @@ class CategoricalEncoder(BaseFeatureEngineer):
         result = self.transform(X)
         self._is_fit_transform_ = False
         self._train_target_encoded_ = None
+        self._train_loo_encoded_ = None
         return result
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -182,10 +212,31 @@ class CategoricalEncoder(BaseFeatureEngineer):
         >>> "a_target" in out.columns
         True
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
         cfg = self.config
         cols = [c for c in self.categorical_columns_ if c in result.columns]
+
+        # Fill NaN in categorical columns with the same sentinel used in fit
+        for col in cols:
+            if result[col].isna().any():
+                result[col] = result[col].fillna(_NAN_SENTINEL)
+
+        # Check for column collisions
+        new_cols: list[str] = []
+        for col in cols:
+            if cfg.target_encode and self.target_maps_:
+                new_cols.append(f"{col}_target")
+            if cfg.frequency_encode and self.freq_maps_:
+                new_cols.append(f"{col}_freq")
+            if cfg.ordinal_encode and self.ordinal_maps_:
+                new_cols.append(f"{col}_ordinal")
+            if cfg.loo_encode and self.loo_maps_:
+                new_cols.append(f"{col}_loo")
+            if cfg.woe_encode and self.woe_maps_:
+                new_cols.append(f"{col}_woe")
+        self._warn_column_collisions(result.columns, new_cols)
 
         # 1. Target encoding
         if cfg.target_encode and self.target_maps_:
@@ -225,12 +276,20 @@ class CategoricalEncoder(BaseFeatureEngineer):
 
         # 4. LOO encoding
         if cfg.loo_encode and self.loo_maps_:
-            for col in cols:
-                mapping = self.loo_maps_.get(col, {})
-                result[f"{col}_loo"] = result[col].map(
-                    {k: v[0] / v[1] if v[1] > 0 else self.global_mean_
-                     for k, v in mapping.items()}
-                ).fillna(self.global_mean_)
+            if self._is_fit_transform_ and self._train_loo_encoded_ is not None:
+                # Use cross-fold LOO values for training data to avoid leakage
+                for col in cols:
+                    col_name = f"{col}_loo"
+                    if col_name in self._train_loo_encoded_.columns:
+                        result[col_name] = self._train_loo_encoded_[col_name].values
+            else:
+                # Use global category means for test data
+                for col in cols:
+                    mapping = self.loo_maps_.get(col, {})
+                    result[f"{col}_loo"] = result[col].map(
+                        {k: v[0] / v[1] if v[1] > 0 else self.global_mean_
+                         for k, v in mapping.items()}
+                    ).fillna(self.global_mean_)
 
         # 5. WoE encoding
         if cfg.woe_encode and self.woe_maps_:
@@ -358,6 +417,51 @@ class CategoricalEncoder(BaseFeatureEngineer):
                 for cat, row in stats.iterrows()
             }
         return maps
+
+    def _cross_fold_loo_encode(
+        self, X: pd.DataFrame, y: np.ndarray
+    ) -> pd.DataFrame:
+        """Compute cross-fold LOO encodings for training data.
+
+        For each fold, the LOO value for a row is computed as
+        ``(category_sum - row_target) / (category_count - 1)``
+        using only the training portion of the fold.
+        """
+        global_mean = self.global_mean_
+        result = pd.DataFrame(index=X.index)
+
+        n_splits = min(self.config.n_folds, len(X))
+        kf = KFold(n_splits=n_splits, shuffle=True, random_state=42)
+
+        for col in self.categorical_columns_:
+            encoded = pd.Series(np.nan, index=X.index, dtype=float)
+
+            for train_idx, val_idx in kf.split(X):
+                train_cats = X[col].iloc[train_idx]
+                train_targets = y[train_idx]
+
+                stats = (
+                    pd.DataFrame({"cat": train_cats, "target": train_targets})
+                    .groupby("cat")["target"]
+                    .agg(["sum", "count"])
+                )
+
+                # For validation rows, compute LOO: (sum - y_i) / (count - 1)
+                val_cats = X[col].iloc[val_idx]
+                val_targets = y[val_idx]
+
+                cat_sum = val_cats.map(stats["sum"]).fillna(0.0)
+                cat_count = val_cats.map(stats["count"]).fillna(0.0)
+
+                loo_values = (cat_sum - val_targets) / (cat_count - 1)
+                # Fall back to global mean when count <= 1
+                loo_values = loo_values.where(cat_count > 1, global_mean)
+
+                encoded.iloc[val_idx] = loo_values.values
+
+            result[f"{col}_loo"] = encoded
+
+        return result
 
     def _fit_woe_encoding(
         self, X: pd.DataFrame, y: np.ndarray

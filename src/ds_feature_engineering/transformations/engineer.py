@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -13,6 +14,8 @@ from sklearn.preprocessing import (
 
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.transformations.config import TransformationConfig
+
+logger = logging.getLogger(__name__)
 
 
 class NumericalTransformer(BaseFeatureEngineer):
@@ -133,6 +136,16 @@ class NumericalTransformer(BaseFeatureEngineer):
                 if name not in self.numeric_columns_
             ]
 
+        logger.info(
+            "NumericalTransformer fitted: %d numeric columns, transforms=%s",
+            len(self.numeric_columns_),
+            [t for t, on in [
+                ("log", cfg.log_transform), ("power", cfg.power_transform),
+                ("quantile", cfg.quantile_transform), ("winsorize", cfg.winsorize),
+                ("binning", cfg.binning is not None), ("polynomial", cfg.polynomial is not None),
+            ] if on],
+        )
+
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -157,6 +170,7 @@ class NumericalTransformer(BaseFeatureEngineer):
         >>> "x_log" in out.columns
         True
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         result = X.copy()
         cfg = self.config
@@ -164,6 +178,21 @@ class NumericalTransformer(BaseFeatureEngineer):
 
         if not cols:
             return result
+
+        # Check for column collisions
+        new_cols: list[str] = []
+        for col in cols:
+            if cfg.log_transform:
+                new_cols.append(f"{col}_log")
+            if self.power_transformer_ is not None:
+                new_cols.append(f"{col}_power")
+            if self.quantile_transformer_ is not None:
+                new_cols.append(f"{col}_quantile")
+            if cfg.winsorize and col in self.winsorize_bounds_:
+                new_cols.append(f"{col}_winsorized")
+            if self.binner_ is not None:
+                new_cols.append(f"{col}_bin")
+        self._warn_column_collisions(result.columns, new_cols)
 
         # 1. Log transform
         if cfg.log_transform:

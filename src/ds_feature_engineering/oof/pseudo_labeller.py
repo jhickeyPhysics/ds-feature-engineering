@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -7,11 +8,14 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.model_selection import KFold
 
+from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.oof.config import PseudoLabelConfig
 from ds_feature_engineering.types import TaskType
 
+logger = logging.getLogger(__name__)
 
-class PseudoLabeller:
+
+class PseudoLabeller(BaseFeatureEngineer):
     """Generate pseudo labels for unlabelled data and merge with training set.
 
     Trains models on labelled data using k-fold, predicts on unlabelled
@@ -82,14 +86,8 @@ class PseudoLabeller:
         >>> len(y_aug) == 21
         True
         """
-        if not isinstance(X_train, pd.DataFrame):
-            raise TypeError(
-                f"Expected pandas DataFrame, got {type(X_train).__name__}"
-            )
-        if not isinstance(X_unlabelled, pd.DataFrame):
-            raise TypeError(
-                f"Expected pandas DataFrame, got {type(X_unlabelled).__name__}"
-            )
+        self._validate_dataframe(X_train)
+        self._validate_dataframe(X_unlabelled)
 
         y_arr = np.asarray(y_train, dtype=float)
         cfg = self.config
@@ -136,6 +134,15 @@ class PseudoLabeller:
             [X_train.reset_index(drop=True), X_pseudo], ignore_index=True
         )
         y_augmented = np.concatenate([y_arr, y_pseudo])
+
+        logger.info(
+            "PseudoLabeller: %d/%d unlabelled rows passed confidence filter "
+            "(threshold=%.2f), augmented dataset has %d rows",
+            len(X_pseudo),
+            len(X_unlabelled),
+            cfg.confidence_threshold,
+            len(X_augmented),
+        )
 
         return X_augmented, y_augmented
 

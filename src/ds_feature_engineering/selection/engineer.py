@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+import logging
 
 import numpy as np
 import pandas as pd
@@ -11,6 +11,8 @@ from sklearn.feature_selection import mutual_info_classif, mutual_info_regressio
 from ds_feature_engineering.base import BaseFeatureEngineer
 from ds_feature_engineering.selection.config import SelectionConfig
 from ds_feature_engineering.types import TaskType
+
+logger = logging.getLogger(__name__)
 
 
 class FeatureSelector(BaseFeatureEngineer):
@@ -140,6 +142,22 @@ class FeatureSelector(BaseFeatureEngineer):
         ]
         self.features_dropped_: set[str] = features_to_drop
 
+        if features_to_drop:
+            logger.info(
+                "FeatureSelector fitted: dropping %d features — "
+                "correlated=%d, low_importance=%d, null_importance=%d, "
+                "low_mi=%d, drifted=%d, leaky=%d",
+                len(features_to_drop),
+                len(self.correlated_features_),
+                len(self.low_importance_features_),
+                len(self.null_importance_features_),
+                len(self.low_mi_features_),
+                len(self.drifted_features_),
+                len(self.leaky_features_),
+            )
+        else:
+            logger.info("FeatureSelector fitted: no features dropped")
+
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -166,6 +184,7 @@ class FeatureSelector(BaseFeatureEngineer):
         >>> list(out.columns)
         ['a', 'b']
         """
+        self._check_is_fitted()
         X = self._validate_dataframe(X)
         available = [c for c in self.features_to_keep_ if c in X.columns]
         return X[available].copy()
