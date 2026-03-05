@@ -15,8 +15,16 @@ __all__ = [
 ]
 
 try:
+    from ds_feature_engineering.spark_auto import (
+        SparkAutoConfig,
+        SparkAutoFeatureEngineer,
+    )
     from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
 
-    __all__.append("SparkBaseFeatureEngineer")
+    __all__ += [
+        "SparkAutoConfig",
+        "SparkAutoFeatureEngineer",
+        "SparkBaseFeatureEngineer",
+    ]
 except ImportError:
     pass
