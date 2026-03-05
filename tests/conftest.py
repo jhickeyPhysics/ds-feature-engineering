@@ -2,6 +2,28 @@ import numpy as np
 import pandas as pd
 import pytest
 
+# Auto-skip tests marked with @pytest.mark.spark when pyspark is not installed
+try:
+    import pyspark  # noqa: F401
+
+    _has_pyspark = True
+except ImportError:
+    _has_pyspark = False
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "spark: marks tests requiring PySpark")
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    if not _has_pyspark:
+        skip_spark = pytest.mark.skip(reason="pyspark not installed")
+        for item in items:
+            if "spark" in item.keywords:
+                item.add_marker(skip_spark)
+
 
 @pytest.fixture()
 def df_with_missing() -> pd.DataFrame:
@@ -34,3 +56,20 @@ def df_no_missing() -> pd.DataFrame:
             "b": [4.0, 5.0, 6.0],
         }
     )
+
+
+if _has_pyspark:
+    from pyspark.sql import SparkSession
+
+    @pytest.fixture(scope="session")
+    def spark() -> SparkSession:
+        """Session-scoped local Spark instance for testing."""
+        session = (
+            SparkSession.builder.master("local[*]")
+            .appName("ds-feature-engineering-tests")
+            .config("spark.sql.shuffle.partitions", "2")
+            .config("spark.ui.enabled", "false")
+            .getOrCreate()
+        )
+        yield session  # type: ignore[misc]
+        session.stop()

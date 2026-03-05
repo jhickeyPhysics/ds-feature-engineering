@@ -10,9 +10,13 @@ dependencies = [
 ]
 dynamic = ["version"]
 
+[project.optional-dependencies]
+spark = ["pyspark>=3.5.0"]
+
 [dependency-groups]
 dev = [
     "pytest>=9.0.2",
+    "pyspark>=3.5.0",
 ]
 lint = [
     "ruff>=0.15.4",

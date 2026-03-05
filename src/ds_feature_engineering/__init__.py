@@ -13,3 +13,10 @@ __all__ = [
     "TaskType",
     "__version__",
 ]
+
+try:
+    from ds_feature_engineering.spark_base import SparkBaseFeatureEngineer
+
+    __all__.append("SparkBaseFeatureEngineer")
+except ImportError:
+    pass
