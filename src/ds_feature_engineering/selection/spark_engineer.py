@@ -369,7 +369,10 @@ class SparkFeatureSelector(SparkBaseFeatureEngineer):
 
         leaky: set[str] = set()
         for col in numeric_cols:
-            corr = abs(df.stat.corr(col, y_col))
-            if corr >= threshold:
+            clean = df.select(col, y_col).dropna()
+            if clean.count() < 2:
+                continue
+            corr = clean.stat.corr(col, y_col)
+            if corr is not None and abs(corr) >= threshold:
                 leaky.add(col)
         return leaky

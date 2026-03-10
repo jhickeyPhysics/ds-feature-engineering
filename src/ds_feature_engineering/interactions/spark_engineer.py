@@ -137,7 +137,7 @@ class SparkInteractionEngineer(SparkBaseFeatureEngineer):
                 denom = a + b
                 result = result.withColumn(
                     f"{col_a}_ratio_sum_{col_b}",
-                    F.when(denom == 0, F.lit(None)).otherwise(a / denom),
+                    F.when(F.abs(denom) > 1e-12, a / denom).otherwise(F.lit(None)),
                 )
 
         return result

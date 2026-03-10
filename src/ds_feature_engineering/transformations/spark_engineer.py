@@ -114,17 +114,6 @@ class SparkNumericalTransformer(SparkBaseFeatureEngineer):
                 self.poly_feature_names_ = [
                     f"{a} {b}"
                     for a, b in combinations_with_replacement(cols, 2)
-                    if not (
-                        a == b and a == cols[0] and len(cols) == 1 and False
-                    )  # keep all
-                ]
-                # Filter out single-column names (original features)
-                self.poly_feature_names_ = [
-                    name
-                    for name in [
-                        f"{a} {b}" for a, b in combinations_with_replacement(cols, 2)
-                    ]
-                    if name.split() != [name]  # always true for pairs
                 ]
 
         logger.info(

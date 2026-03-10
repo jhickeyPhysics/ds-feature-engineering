@@ -195,17 +195,20 @@ class FeatureSelector(BaseFeatureEngineer):
 
     def _find_correlated_features(self, X: pd.DataFrame) -> set[str]:
         """Find one of each pair exceeding correlation threshold."""
-        corr_matrix = X.corr().abs()
-        upper = corr_matrix.where(
-            np.triu(np.ones(corr_matrix.shape, dtype=bool), k=1)
-        )
-        to_drop: set[str] = set()
         threshold = self.config.correlation_threshold
         if threshold is None:
-            return to_drop
-        for col in upper.columns:
-            if any(upper[col] > threshold):
-                to_drop.add(col)
+            return set()
+        corr_matrix = X.corr().abs()
+        to_drop: set[str] = set()
+        cols = corr_matrix.columns.tolist()
+        for i, col_a in enumerate(cols):
+            if col_a in to_drop:
+                continue
+            for col_b in cols[i + 1 :]:
+                if col_b in to_drop:
+                    continue
+                if corr_matrix.loc[col_a, col_b] > threshold:
+                    to_drop.add(col_b)
         return to_drop
 
     def _find_low_importance_features(
@@ -342,9 +345,11 @@ class FeatureSelector(BaseFeatureEngineer):
 
         leaky: set[str] = set()
         for col in numeric_cols:
-            if X[col].std() == 0:
+            series = X[col].astype(float)
+            mask = series.notna() & pd.Series(y_arr, index=X.index).notna()
+            if mask.sum() < 2 or series[mask].std() == 0:
                 continue
-            corr = abs(np.corrcoef(X[col].values.astype(float), y_arr)[0, 1])
+            corr = abs(np.corrcoef(series[mask].values, y_arr[mask])[0, 1])
             if corr >= threshold:
                 leaky.add(col)
         return leaky

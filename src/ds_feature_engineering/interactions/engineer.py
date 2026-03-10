@@ -136,7 +136,7 @@ class InteractionEngineer(BaseFeatureEngineer):
 
             if cfg.add_ratio_to_sum:
                 denom = a + b
-                denom_safe = denom.replace(0, np.nan)
+                denom_safe = denom.where(denom.abs() > 1e-12, np.nan)
                 result[f"{col_a}_ratio_sum_{col_b}"] = a / denom_safe
 
         return result
